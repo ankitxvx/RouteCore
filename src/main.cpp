@@ -48,9 +48,11 @@ int main(int argc, char **argv) {
             }
             return ok && n == 0 ? 0 : 1;
         }
-        std::cerr << "usage: routecore run|check FILE\n       routecore show bgp "
-                     "summary|neighbors|routes|prefix CIDR\n       routecore show fib|statistics\n "
-                     "      routecore refresh PEER\n";
+        std::cerr
+            << "usage: routecore run|check FILE\n       routecore show bgp "
+               "summary|neighbors|routes\n       routecore show bgp prefix|explain IP_OR_CIDR\n"
+               "       routecore show fib|statistics\n "
+               "      routecore refresh PEER\n";
         return 2;
     } catch (const std::exception &e) {
         std::cerr << "routecore: " << e.what() << '\n';

@@ -4,7 +4,7 @@ A C++20 BGP-4 routing daemon for Linux. RouteCore establishes eBGP and iBGP sess
 
 **Status — lab MVP.** The main use case is a small IPv4 routing lab. The default demo runs two local routers on loopback, needs no root privileges, and leaves kernel routes alone.
 
-**Verified locally** on Ubuntu 24.04 under WSL2 with FRRouting 8.4.4. All 110 unit tests and 12 integration tests passed in both release and ASan/UBSan builds. The integration suite includes 100 concurrent peers and an ICMP check over a BGP-learned route.
+**Verified locally** on Ubuntu 24.04 under WSL2 with FRRouting 8.4.4. All 114 unit tests and 13 integration tests passed in both release and ASan/UBSan builds. The integration suite includes 100 concurrent peers and an ICMP check over a BGP-learned route.
 
 [Quick start](#quick-start) · [Configuration](#configuration) · [CLI](#cli) · [FRRouting lab](#frrouting-lab) · [Benchmarks](#benchmarks) · [Limitations](#limitations)
 
@@ -29,6 +29,22 @@ AS 65000                                  AS 65001
 ```
 
 Look for `Established` and an asterisk beside `198.51.100.0/24`. That prefix came from AS 65001. The asterisk marks a selected path.
+
+### Explain a routing decision
+
+Run `bash scripts/demo.sh --explain` to start three routers on loopback ports 11790–11792. Two neighbors advertise the same prefix. The [import policy](examples/dual-peer.conf) raises LOCAL_PREF for the route from AS 65001. The demo queries `show bgp explain 198.51.100.42`, stops the preferred neighbor, queries again and cleans up the lab.
+
+```text
+Both peers advertise 198.51.100.0/24
+198.51.100.0/24  candidates 2  selected 1
+Primary  127.0.0.2 via 127.0.0.2
+Excluded 127.0.0.3 via 127.0.0.3  lower LOCAL_PREF (100 vs 200)
+Stopping the preferred peer
+198.51.100.0/24  candidates 1  selected 1
+Primary  127.0.0.3 via 127.0.0.3  (only eligible path)
+```
+
+The command runs the selection algorithm on current candidates without changing the routing table. It labels the primary path, additional ECMP paths and the reason each alternative lost. Only routes retained after import policy and loop checks are visible. Withdrawn and rejected routes have no history here.
 
 ### Watch a withdrawal
 
@@ -126,12 +142,14 @@ build/routecore show bgp neighbors
 build/routecore show bgp routes
 build/routecore show bgp prefix 198.51.100.0/24
 build/routecore show bgp prefix 198.51.100.42
+build/routecore show bgp explain 198.51.100.0/24
+build/routecore show bgp explain 198.51.100.42
 build/routecore show fib
 build/routecore show statistics
 build/routecore refresh 127.0.0.2
 ```
 
-A CIDR query lists candidates for that exact prefix. A bare address performs longest-prefix matching. `show fib` displays acknowledged Netlink operations. `refresh` requests a new advertisement from a peer that negotiated route refresh.
+A CIDR query inspects that exact prefix, including candidates with unreachable next hops. A bare address performs longest-prefix matching against selected paths. If the address returns `no match`, use the CIDR form to check for unreachable candidates. `show fib` displays acknowledged Netlink operations. `refresh` requests a new advertisement from a peer that negotiated route refresh.
 
 ## FRRouting lab
 

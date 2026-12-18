@@ -59,6 +59,7 @@ class Table {
         return it != db.end() && recalc(p, it->second);
     }
     const Routes &paths(const Prefix &, bool all = false) const;
+    std::string explain(const Prefix &) const;
     const Keys &from(Id) const;
     template <class F> void each(F fn) const {
         for (auto &[p, e] : db)

@@ -84,6 +84,26 @@ def test_duplicate_withdraw_reconnect(start):
         eventually(lambda: "Established" in cli("show bgp neighbors"))
 
 
+def test_explain_tracks_best_path_and_withdrawal(start):
+    cli = start(CONFIG)
+    query = "show bgp explain 10.44.3.7"
+    assert cli(query) == "no match\n"
+    assert "No candidates" in cli("show bgp explain 10.44.3.0/24")
+    with connect() as a, connect(3) as b:
+        a.sendall(announce(extra=(65100,)))
+        b.sendall(announce(3))
+        eventually(lambda: "candidates 2" in cli(query))
+        explanation = cli(query)
+        assert explanation == cli(f"show bgp explain {NET}")
+        assert f"{NET}  candidates 2  selected 1" in explanation
+        assert "Primary  127.0.0.3" in explanation
+        assert "Excluded 127.0.0.2 via 127.0.0.2  longer AS_PATH (2 vs 1)" in explanation
+        b.sendall(withdraw())
+        eventually(lambda: "Primary  127.0.0.2" in cli(query))
+        assert "only eligible path" in cli(query)
+        assert "127.0.0.3" not in cli(query)
+
+
 def test_best_path_and_export(start):
     cli = start(CONFIG)
     with connect() as a, connect(3) as b:

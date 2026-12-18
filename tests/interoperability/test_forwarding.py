@@ -54,7 +54,8 @@ peer 10.8.0.2 65001 port 11791
 fib-table 201
 """)
             with subprocess.Popen([
-                *edge, BGPD, "-S", "-Z", "-n", "-f", config, "-i", tmp_path / "bgpd.pid",
+                *edge, BGPD, "-S", "-Z", "-n", "-z", tmp_path / "zserv.api",
+                "-f", config, "-i", tmp_path / "bgpd.pid",
                 "-l", "10.8.0.2", "-p", "11791", "-P", "0", "--vty_socket", tmp_path,
                 "--log", "stdout",
             ]) as frr:

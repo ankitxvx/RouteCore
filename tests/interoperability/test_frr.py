@@ -30,7 +30,8 @@ def vty(directory, *commands):
 @pytest.mark.skipif(not BGPD, reason="FRRouting bgpd is missing")
 def test_frr(start, tmp_path):
     with subprocess.Popen([
-        BGPD, "-S", "-Z", "-n", "-f", ROOT / "examples/frr.conf",
+        # Network namespaces still share the host's filesystem sockets.
+        BGPD, "-S", "-Z", "-n", "-z", tmp_path / "zserv.api", "-f", ROOT / "examples/frr.conf",
         "-i", tmp_path / "bgpd.pid", "-l", "127.0.0.2", "-p", "11791",
         "-P", "0", "--vty_socket", tmp_path, "--log", "stdout"
     ]) as proc:
