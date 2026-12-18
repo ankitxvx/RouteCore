@@ -179,6 +179,63 @@ TEST(Rib, Ecmp) {
     t.erase(k, 1);
     EXPECT_EQ(t.paths(k).front().peer, 2u);
 }
+TEST(Explain, ReportsUnreachableAndMissingRoutes) {
+    Table t(1, [](const auto &) { return false; });
+    auto k = Prefix::parse("10.0.0.0/8");
+    EXPECT_EQ(t.explain(k), "No candidates for 10.0.0.0/8\n");
+    t.put(k, route(1, sample()));
+    EXPECT_NE(t.explain(k).find("selected 0"), std::string::npos);
+    EXPECT_NE(t.explain(k).find("unreachable next hop"), std::string::npos);
+    EXPECT_TRUE(t.paths(k).empty());
+}
+TEST(Explain, UsesFinalWinnerForEarlyEliminations) {
+    Table t;
+    auto k = Prefix::ipv4(0, 0);
+    auto p = sample();
+    p.origin = 1;
+    t.put(k, route(1, p));
+    p.origin = 0;
+    t.put(k, route(2, p));
+    EXPECT_NE(t.explain(k).find("higher ORIGIN (1 vs 0)"), std::string::npos);
+    p.pref = 200;
+    t.put(k, route(3, p));
+    auto text = t.explain(k);
+    EXPECT_NE(text.find("lower LOCAL_PREF (100 vs 200)"), std::string::npos);
+    EXPECT_EQ(text.find("higher ORIGIN"), std::string::npos);
+    t.put(k, route(0, sample()));
+    EXPECT_NE(t.explain(k).find("locally originated route preferred"), std::string::npos);
+}
+TEST(Explain, ComparesMedWithinNeighboringAs) {
+    Table t;
+    auto k = Prefix::ipv4(0, 0);
+    auto p = sample();
+    t.put(k, route(2, p, true));
+    p.med = 12;
+    t.put(k, route(3, p));
+    p.as.clear();
+    p.prepend(65002);
+    p.med = 30;
+    t.put(k, route(1, p));
+    auto text = t.explain(k);
+    EXPECT_NE(text.find("higher MED within AS 65001 (12 vs 7)"), std::string::npos);
+    EXPECT_NE(text.find("eBGP preferred over iBGP"), std::string::npos);
+    EXPECT_NE(text.find("Primary  0.0.0.1"), std::string::npos);
+}
+TEST(Explain, DistinguishesEcmpAndTieBreakers) {
+    Table t(2);
+    auto k = Prefix::ipv4(0, 0);
+    for (auto id : {3, 1, 2})
+        t.put(k, route(id, sample()));
+    auto duplicate = route(1, sample());
+    duplicate.peer = 4;
+    t.put(k, duplicate);
+    auto text = t.explain(k);
+    EXPECT_NE(text.find("ECMP     0.0.0.2"), std::string::npos);
+    EXPECT_NE(text.find("higher router/originator ID"), std::string::npos);
+    EXPECT_NE(text.find("ECMP limit reached"), std::string::npos);
+    EXPECT_NE(text.find("higher peer address, duplicate next hop"), std::string::npos);
+    EXPECT_EQ(t.paths(k).size(), 2u);
+}
 TEST(Policy, ReflectionAndLoops) {
     Config c;
     c.asn = 65000;

@@ -330,7 +330,8 @@ struct Engine {
             o << "prefixes " << rib.size() << " updates " << updates << " withdrawals "
               << withdrawals << " changes " << changes << " rejected " << rejected << " treated "
               << treated << " fib-errors " << fib.errors << '\n';
-        else if (cmd == "show bgp routes" || cmd.starts_with("show bgp prefix ")) {
+        else if (cmd == "show bgp routes" || cmd.starts_with("show bgp prefix ") ||
+                 cmd.starts_with("show bgp explain ")) {
             o << "  Prefix Peer Next-hop LocalPref MED Origin AS-path\n";
             auto list = [&](const Prefix &k, const Routes &best) {
                 for (auto &r : rib.paths(k, true)) {
@@ -349,10 +350,12 @@ struct Engine {
                     o << '\n';
                 }
             };
-            if (cmd.ends_with("routes"))
+            if (cmd == "show bgp routes")
                 rib.each(list);
             else {
-                auto key = cmd.substr(16);
+                bool explain = cmd.starts_with("show bgp explain ");
+                auto key = cmd.substr(explain ? sizeof("show bgp explain ") - 1
+                                              : sizeof("show bgp prefix ") - 1);
                 auto k = Prefix::parse(key);
                 if (key.find('/') == key.npos && k.family != EVPN) {
                     auto hit = rib.lookup(k);
@@ -360,6 +363,8 @@ struct Engine {
                         return "no match\n";
                     k = *hit;
                 }
+                if (explain)
+                    return rib.explain(k);
                 list(k, rib.paths(k));
             }
         } else if (cmd.starts_with("refresh ")) {
