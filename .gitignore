@@ -1,0 +1,12 @@
+/build*/
+/RouteCore-MVP.zip
+/.deps/
+__pycache__/
+.pytest_cache/
+*.sock
+*.log
+*.profraw
+perf.data*
+/clab-*/
+.cache/
+compile_commands.json

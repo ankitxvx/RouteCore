@@ -1,0 +1,38 @@
+name: Linux
+on: [push, pull_request]
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - build: Release
+            sanitizer: ""
+          - build: Debug
+            sanitizer: address,undefined
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install development tools and lab dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build libgtest-dev libbenchmark-dev python3-pytest frr iproute2 iputils-ping
+          test -x /usr/lib/frr/bgpd
+      - name: Build
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=${{ matrix.build }} \
+            -DBUILD_TESTING=ON -DBENCHMARKS=ON -DSANITIZERS=${{ matrix.sanitizer }}
+          cmake --build build --parallel 2
+      - name: Unit tests
+        run: ctest --test-dir build --output-on-failure
+        env:
+          UBSAN_OPTIONS: halt_on_error=1
+      - name: Namespace tests including FRRouting
+        run: sudo env UBSAN_OPTIONS=halt_on_error=1 bash scripts/test-netns.sh -rs
+      - name: Benchmark smoke test
+        if: matrix.build == 'Release'
+        run: build/workload --benchmark_filter=update --benchmark_min_time=0.1s
